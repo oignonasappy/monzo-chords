@@ -7,6 +7,7 @@ import {
   parseMonzoChords,
   quantizePatentVal,
   renderKatexDetailTables,
+  renderKatexFullMonzoStack,
   renderKatexMatrix,
 } from '../src/index.js';
 
@@ -205,4 +206,30 @@ test('prime hue uses octave-equivalent 2π * log2(p) (360° * log2(p))', () => {
   // Prime 5 (~386.314c / 1200c * 360° = 115.894°)
   const h5 = getPrimeHueDeg(5, 0);
   assert.ok(Math.abs(h5 - 115.894) < 0.01);
+});
+
+test('KaTeX full monzo stack aligns | with \\phantom + \\mathllap and avoids math-in-\\text errors', () => {
+  const src = `!C4
+
+|0 0 0 1>
+~/|0 1>
+@|>
+
+!/|1>
+
+|1>
+/|>`;
+
+  const doc = parseMonzoChords(src);
+  const stack = renderKatexFullMonzoStack(doc);
+  assert.ok(stack.includes('\\begin{array}{l}'));
+  assert.ok(stack.includes('\\phantom{\\sim\\!/}\\mathllap{\\sim\\!/}|{-}2\\ 0\\ 1\\rangle'));
+  assert.ok(stack.includes('\\phantom{\\sim\\!/}\\mathllap{@}|0\\rangle'));
+  assert.ok(stack.includes('\\xrightarrow{\\,!/\\mid 1\\rangle \\,}'));
+  assert.ok(!stack.includes('\\text{\\sim'));
+  assert.ok(!stack.includes('\\text{!/\\mid'));
+
+  const mat = renderKatexMatrix(doc);
+  assert.ok(!mat.includes('\\text{\\sim'));
+  assert.ok(!mat.includes('\\text{!/\\mid'));
 });

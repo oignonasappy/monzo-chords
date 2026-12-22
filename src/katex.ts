@@ -2,9 +2,81 @@ import { ODD_PRIMES } from './monzo.js';
 import { formatSignedCents } from './rational.js';
 import type { KatexOptions, MonzoDocument } from './types.js';
 
-function escapePrefixLatex(prefix: string): string {
+function formatPrefixLatex(prefix: string): string {
   if (!prefix) return '';
-  return `\\text{${prefix.replace('~', '\\sim')}}`;
+  if (prefix === '~/') return '\\sim\\!/';
+  if (prefix === '~>') return '\\sim\\!>';
+  if (prefix === '@') return '@';
+  return prefix;
+}
+
+function formatTonicArrowLatex(raw: string): string {
+  const safe = raw
+    .trim()
+    .replace(/~/g, '\\sim ')
+    .replace(/\|/g, '\\mid ')
+    .replace(/>/g, '\\rangle ')
+    .replace(/#/g, '\\#');
+  return `\\xrightarrow{\\,${safe}\\,}`;
+}
+
+function formatMonzoEntryLatex(n: number): string {
+  return n < 0 ? `{-}${Math.abs(n)}` : `${n}`;
+}
+
+function prefixVisualWeight(p: string): number {
+  if (p === '~/' || p === '~>') return 3;
+  if (p === '@') return 2;
+  if (p === '/' || p === '>') return 1;
+  return 0;
+}
+
+/**
+ * Render the document as a rugged vertical stack of full monzos (including prime-2 `e2`),
+ * using `\phantom{widestPrefix}\mathllap{prefix}` inside `\begin{array}{l}` so every row's
+ * opening `|` aligns strictly vertically in KaTeX without relying on unsupported `@{}` specs.
+ */
+export function renderKatexFullMonzoStack(
+  doc: MonzoDocument,
+  options: KatexOptions = {},
+): string {
+  if (doc.chords.length === 0) return '';
+  const includeComments = options.includeTitleComments ?? false;
+
+  const blocks = doc.items.map((item) => {
+    if (item.kind === 'tonic-event') {
+      return formatTonicArrowLatex(item.raw);
+    }
+
+    let widestRaw = '';
+    for (const r of item.rows) {
+      if (prefixVisualWeight(r.prefix) > prefixVisualWeight(widestRaw)) {
+        widestRaw = r.prefix;
+      }
+    }
+    const widestLatex = formatPrefixLatex(widestRaw);
+    const pad = widestLatex ? `\\phantom{${widestLatex}}` : '';
+
+    const lines = item.rows.map((r, idx) => {
+      const pfx = formatPrefixLatex(r.prefix);
+      const odd = [...r.tonic.odd];
+      while (odd.length > 0 && odd[odd.length - 1] === 0) {
+        odd.pop();
+      }
+      const vecEntries = [r.tonic.e2, ...odd].map(formatMonzoEntryLatex);
+      const ket = `|${vecEntries.join('\\ ')}\\rangle`;
+      const lead = pfx ? `${pad}\\mathllap{${pfx}}` : pad;
+      const topRule = idx === item.anchorIdx ? '\\hline\n' : '';
+      const botRule =
+        idx === item.anchorIdx && idx < item.rows.length - 1 ? ' \\\\ \\hline' : ' \\\\';
+      return `${topRule}${lead}${ket}${botRule}`;
+    });
+
+    const prefixComment = includeComments && item.title ? `% ${item.title}\n` : '';
+    return `${prefixComment}\\begin{array}{l}\n${lines.join('\n')}\n\\end{array}`;
+  });
+
+  return `$$\n${blocks.join('\n\\quad\n')}\n$$`;
 }
 
 /**
@@ -20,15 +92,14 @@ export function renderKatexMatrix(
 
   const blocks = doc.items.map((item) => {
     if (item.kind === 'tonic-event') {
-      const label = item.raw.replace(/\|/g, '\\mid ').replace(/>/g, '\\rangle');
-      return `\\xrightarrow{\\text{${label}}}`;
+      return formatTonicArrowLatex(item.raw);
     }
 
     const cols = item.maxDim;
     const colSpec = `c|${'r'.repeat(cols)}`;
     const header = `  & ${Array.from({ length: cols }, (_, c) => `\\scriptstyle ${ODD_PRIMES[c]}`).join(' & ')} \\\\ \\hline`;
     const lines = item.rows.map((r, idx) => {
-      const p = escapePrefixLatex(r.prefix);
+      const p = formatPrefixLatex(r.prefix);
       const vals = Array.from({ length: cols }, (_, c) => {
         const v = r.vec[c] ?? 0;
         return idx === item.anchorIdx ? `\\mathbf{${v}}` : `${v}`;
@@ -47,7 +118,7 @@ export function renderKatexMatrix(
 
 /**
  * Render each chord in the document as a detailed KaTeX audit table (View B)
- * containing local relative ratios, input kets, tonic ratios, and cents.
+ * containing local relative ratios, input monzos, absolute ratios, and cents.
  */
 export function renderKatexDetailTables(
   doc: MonzoDocument,
@@ -58,18 +129,18 @@ export function renderKatexDetailTables(
 
   const tables = doc.chords.map((chord) => {
     const lines = chord.rows.map((r, idx) => {
-      const prefix = r.prefix.replace('~', '\\sim');
+      const prefix = formatPrefixLatex(r.prefix);
       const ket = `${prefix}|${r.vec.join('\\ ')}\\rangle${r.octStr}`;
       const rel = `\\tfrac{${r.relFrac.n}}{${r.relFrac.d}}`;
-      const tonic = `\\tfrac{${r.tonicFrac.n}}{${r.tonicFrac.d}}`;
+      const abs = `\\tfrac{${r.tonicFrac.n}}{${r.tonicFrac.d}}`;
       const cStr = formatSignedCents(r.tonicCents).replace('¢', '\\text{¢}');
       const topRule = idx === chord.anchorIdx ? '\\hline\n' : '';
       const botRule =
         idx === chord.anchorIdx && idx < chord.rows.length - 1 ? ' \\\\ \\hline' : ' \\\\';
-      return `${topRule}${rel} & ${ket} & ${tonic}\\ (${cStr})${botRule}`;
+      return `${topRule}${rel} & ${ket} & ${abs}\\ (${cStr})${botRule}`;
     });
     const prefixComment = includeComments ? `% ${chord.title} (Detail)\n` : '';
-    return `$$\n${prefixComment}\\begin{array}{r|l|r}\n\\text{rel} & \\text{ket} & \\text{tonic (¢)} \\\\ \\hline\n${lines.join('\n')}\n\\end{array}\n$$`;
+    return `$$\n${prefixComment}\\begin{array}{r|l|r}\n\\text{rel} & \\text{monzo} & \\text{abs (¢)} \\\\ \\hline\n${lines.join('\n')}\n\\end{array}\n$$`;
   });
 
   return tables.join('\n\n');
