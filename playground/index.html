@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>monzo-chords Playground</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #161920;
+      --border: #2a303c;
+      --fg: #e6ebf5;
+      --muted: #8c96a8;
+      --accent: #6ea8fe;
+      --accent-fg: #0b1220;
+      --secondary: #222733;
+      --warn: #f0b429;
+      --ok: #3fb950;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f6f8fa;
+        --card: #ffffff;
+        --border: #d0d7de;
+        --fg: #1f2328;
+        --muted: #656d76;
+        --accent: #0969da;
+        --accent-fg: #ffffff;
+        --secondary: #eaeef2;
+        --warn: #9a6700;
+        --ok: #1a7f37;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    h1 { margin: 0; font-size: 17px; }
+    .sub { color: var(--muted); font-size: 12px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+    @media (min-width: 900px) { .grid { grid-template-columns: 380px 1fr; } }
+    textarea, pre {
+      width: 100%;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      background: var(--bg);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 10px;
+      line-height: 1.55;
+    }
+    textarea { min-height: 360px; resize: vertical; }
+    pre { overflow-x: auto; max-height: 320px; }
+    button, select, input[type="number"] {
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--fg);
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+    .chord { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px; cursor: pointer; }
+    .chord:hover { border-color: var(--accent); }
+    table { border-collapse: collapse; margin: 0 auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    th, td { padding: 2px 5px; text-align: center; }
+    .exp { display: inline-block; min-width: 24px; padding: 1px 4px; border-radius: 3px; font-variant-numeric: tabular-nums; }
+    .anchor-top { border-top: 1px solid var(--fg); }
+    .anchor-bot { border-bottom: 1px solid var(--fg); }
+    .tonic-banner { border: 1px dashed var(--accent); background: var(--secondary); padding: 6px 10px; border-radius: 5px; font-family: monospace; font-size: 12px; display: flex; justify-content: space-between; gap: 8px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .muted { color: var(--muted); }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>monzo-chords Playground</h1>
+        <div class="sub">Single Source of Truth: imports <code>../dist/src/index.js</code> directly</div>
+      </div>
+      <div class="row">
+        <button id="btnPlay" class="primary">▶ 進行再生</button>
+        <button id="btnStop">■ 停止</button>
+      </div>
+    </header>
+
+    <section class="card controls">
+      <label>
+        <div class="sub">モチーフ色 Hue Base (<span id="hueVal" class="mono">210°</span>)</div>
+        <input id="hue" type="range" min="0" max="359" value="210" style="width:100%" />
+      </label>
+      <div>
+        <div class="sub">素数パレット (Hue Base + 2π·log₂p)</div>
+        <div id="palette" class="row mono" style="margin-top:4px"></div>
+      </div>
+      <label>
+        <div class="sub">音律 (Patent Val)</div>
+        <select id="edo" style="width:100%">
+          <option value="0">純正律 (Exact JI)</option>
+          <option value="12">12-EDO</option>
+          <option value="17">17-EDO</option>
+          <option value="24">24-EDO</option>
+          <option value="31">31-EDO</option>
+          <option value="41">41-EDO</option>
+          <option value="53">53-EDO</option>
+        </select>
+      </label>
+      <label>
+        <div class="sub">BPM</div>
+        <input id="bpm" type="number" min="30" max="240" value="84" style="width:100%" />
+      </label>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <div class="row" style="justify-content:space-between; margin-bottom:8px">
+          <strong class="sub">SOURCE</strong>
+          <span id="origin" class="mono sub"></span>
+        </div>
+        <textarea id="src" spellcheck="false"></textarea>
+        <div id="status" style="margin-top:8px; font-size:12px"></div>
+      </section>
+
+      <section class="card">
+        <div class="row" style="margin-bottom:10px; border-bottom:1px solid var(--border); padding-bottom:8px">
+          <button data-tab="A" class="tab primary">View A: 純粋行列</button>
+          <button data-tab="B" class="tab">View B: 詳細表</button>
+          <button data-tab="C" class="tab">View C: KaTeX</button>
+          <button data-tab="E" class="tab">Export (.ascl/.scl/.mid)</button>
+        </div>
+        <div id="tabA"></div>
+        <div id="tabB" class="hidden"></div>
+        <div id="tabC" class="hidden"></div>
+        <div id="tabE" class="hidden"></div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      ODD_PRIMES,
+      exportTuningAndMidi,
+      formatRational,
+      formatSignedCents,
+      getOddPrimeColHueDeg,
+      getPrimeHuePalette,
+      parseMonzoChords,
+      renderKatexDetailTables,
+      renderKatexMatrix,
+    } from '../dist/src/index.js';
+
+    const DEFAULT_SOURCE = `!C4
+
+# E minor triad
+|1>
+|1 -1>
+/|0 1>
+
+# G harmonic seventh
+|0 0 1>
+|1>
+|0 1>
+/|1>
+
+# 'Ah - Chy fa AhChyScyFuzi
+|2>
+|-1 0 0 1>
+/|>
+|1>`;
+
+    const $ = (id) => document.getElementById(id);
+    const srcEl = $('src');
+    const hueEl = $('hue');
+    const edoEl = $('edo');
+    const bpmEl = $('bpm');
+    srcEl.value = DEFAULT_SOURCE;
+
+    let activeTab = 'A';
+    let lastDoc = null;
+    let audioCtx = null;
+    let timers = [];
+    let voices = [];
+
+    function lightMode() {
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+    }
+
+    function expStyle(v, colIdx, baseHue) {
+      if (v === 0) return 'opacity:0.28; color:var(--muted)';
+      const h = getOddPrimeColHueDeg(colIdx, baseHue).toFixed(1);
+      const light = lightMode();
+      const l = light ? 36 : 74;
+      const a = light ? 0.16 : 0.2;
+      return `color:hsl(${h},76%,${l}%); background:hsla(${h},76%,50%,${a}); border:1px solid hsla(${h},76%,${l}%,0.3); font-weight:700`;
+    }
+
+    function stopAudio() {
+      timers.forEach(clearTimeout);
+      timers = [];
+      const now = audioCtx ? audioCtx.currentTime : 0;
+      voices.forEach(({ osc, gain }) => {
+        try {
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setTargetAtTime(0.0001, now, 0.03);
+          osc.stop(now + 0.12);
+        } catch {}
+      });
+      voices = [];
+    }
+
+    function playChord(chord, dur = 1.6) {
+      if (!audioCtx) audioCtx = new AudioContext();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const peak = Math.min(0.22, 0.72 / Math.max(2, chord.soundingAsc.length));
+      for (const n of chord.soundingAsc) {
+        const hz = n.quantized ? n.quantized.hz : n.hz;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(hz, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(peak, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.05);
+        voices.push({ osc, gain });
+      }
+    }
+
+    function esc(s) {
+      return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function render() {
+      const baseHue = Number(hueEl.value);
+      const edo = Number(edoEl.value);
+      const bpm = Number(bpmEl.value) || 84;
+      $('hueVal').textContent = `${baseHue}°`;
+
+      $('palette').innerHTML = getPrimeHuePalette(6, baseHue)
+        .map((e, i) => `<span class="exp" style="${expStyle(1, i, baseHue)}" title="p=${e.prime}: ${e.hueDeg.toFixed(1)}°">${e.prime}</span>`)
+        .join('');
+
+      const doc = parseMonzoChords(srcEl.value, { edo });
+      lastDoc = doc;
+      $('origin').textContent = `1/1 = ${doc.origin.label}`;
+      $('status').innerHTML = doc.diagnostics.length
+        ? doc.diagnostics.map((d) => `<div style="color:var(--warn)">⚠ Line ${d.lineNo}: ${esc(d.message)}</div>`).join('')
+        : `<span style="color:var(--ok)">✓ ${doc.chords.length} chords parsed</span>`;
+
+      // View A
+      const chunks = [];
+      let buf = [];
+      const flush = () => {
+        if (buf.length) { chunks.push(`<div class="cards">${buf.join('')}</div>`); buf = []; }
+      };
+      for (const item of doc.items) {
+        if (item.kind === 'tonic-event') {
+          flush();
+          chunks.push(`<div class="tonic-banner"><strong>${esc(item.raw)}</strong><span>${esc(item.description)}</span></div>`);
+          continue;
+        }
+        const cols = item.maxDim;
+        const head = Array.from({ length: cols }, (_, c) => `<th style="color:hsl(${getOddPrimeColHueDeg(c, baseHue).toFixed(1)},74%,${lightMode() ? 38 : 72}%)">${ODD_PRIMES[c]}</th>`).join('');
+        const body = item.rows.map((r, rIdx) => {
+          const isA = rIdx === item.anchorIdx;
+          const cls = `${isA ? 'anchor-top' : ''} ${isA && rIdx < item.rows.length - 1 ? 'anchor-bot' : ''}`;
+          const tds = Array.from({ length: cols }, (_, c) => `<td><span class="exp" style="${expStyle(r.vec[c] ?? 0, c, baseHue)}">${r.vec[c] ?? 0}</span></td>`).join('');
+          const rhs = r.quantized ? `${r.quantized.steps}\\${edo}` : formatRational(r.relFrac);
+          return `<tr class="${cls}"><td class="muted">${esc(r.prefix)}</td>${tds}<td class="muted">${esc(r.octStr)}${rhs}</td></tr>`;
+        }).join('');
+        buf.push(`<div class="chord" data-idx="${item.index}"><div class="row" style="justify-content:space-between;margin-bottom:6px"><strong>#${item.index + 1} ${esc(item.title)}</strong><span class="mono muted">${item.metrics.efr}</span></div><table><thead><tr><th>p</th>${head}<th>${edo ? `${edo}edo` : 'rel'}</th></tr></thead><tbody>${body}</tbody></table></div>`);
+      }
+      flush();
+      $('tabA').innerHTML = chunks.join('<div style="height:10px"></div>');
+      $('tabA').querySelectorAll('.chord').forEach((el) => {
+        el.onclick = () => playChord(doc.chords[Number(el.dataset.idx)]);
+      });
+
+      // View B
+      $('tabB').innerHTML = doc.chords.map((c) => {
+        const rows = c.rows.map((r) => `<tr><td>${r.role}</td><td>${esc(r.raw)}</td><td>${formatRational(r.relFrac)} (${formatSignedCents(r.relCents)})</td><td>${formatRational(r.tonicFrac)} (${formatSignedCents(r.tonicCents)})</td><td>${(r.quantized ? r.quantized.hz : r.hz).toFixed(2)} Hz</td></tr>`).join('');
+        return `<div class="card" style="margin-bottom:10px"><strong>#${c.index + 1} ${esc(c.title)}</strong> <span class="mono muted">EFR=${c.metrics.efr} odd-limit=${c.metrics.oddLimit}</span><table style="width:100%;margin-top:6px"><thead><tr><th>role</th><th>ket</th><th>rel</th><th>tonic</th><th>Hz</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      }).join('');
+
+      // View C
+      $('tabC').innerHTML = `<div class="sub">Pure Matrix</div><pre>${esc(renderKatexMatrix(doc))}</pre><div class="sub" style="margin-top:8px">Detail Tables</div><pre>${esc(renderKatexDetailTables(doc))}</pre>`;
+
+      // Export
+      const exp = exportTuningAndMidi(doc, { edo, bpm });
+      $('tabE').innerHTML = `<div class="row" style="margin-bottom:8px"><button id="dlAscl" class="primary">⬇ .ascl</button><button id="dlScl">⬇ .scl</button><button id="dlMid">⬇ .mid</button><span class="sub">${esc(exp.modeLabel)}</span></div><pre>${esc(exp.ascl)}</pre><pre style="margin-top:8px">${esc(exp.mappingSummary)}</pre>`;
+      const dl = (blob, name) => { const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); };
+      $('dlAscl').onclick = () => dl(new Blob([exp.ascl], { type: 'text/plain' }), 'monzo-chords.ascl');
+      $('dlScl').onclick = () => dl(new Blob([exp.scl], { type: 'text/plain' }), 'monzo-chords.scl');
+      $('dlMid').onclick = () => dl(new Blob([exp.midi], { type: 'audio/midi' }), 'monzo-chords.mid');
+    }
+
+    document.querySelectorAll('.tab').forEach((btn) => {
+      btn.onclick = () => {
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('primary', b.dataset.tab === activeTab));
+        ['A', 'B', 'C', 'E'].forEach((k) => $(`tab${k}`).classList.toggle('hidden', k !== activeTab));
+      };
+    });
+
+    $('btnPlay').onclick = () => {
+      stopAudio();
+      if (!lastDoc) return;
+      const ms = (60000 / (Number(bpmEl.value) || 84)) * 2.5;
+      lastDoc.chords.forEach((ch, idx) => {
+        timers.push(setTimeout(() => playChord(ch, (ms / 1000) * 0.95), idx * ms));
+      });
+    };
+    $('btnStop').onclick = stopAudio;
+    srcEl.oninput = render;
+    hueEl.oninput = render;
+    edoEl.onchange = render;
+    bpmEl.onchange = render;
+    render();
+  </script>
+</body>
+</html>
