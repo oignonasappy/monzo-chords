@@ -21,27 +21,38 @@ function pushVarLen(arr, val) {
  */
 export function encodeStandardMidi(chordMidiNotes, options = {}) {
     const tpqn = 480;
-    const bpm = Math.max(20, Math.min(300, Math.round(options.bpm ?? 84)));
-    const beats = Math.max(0.25, options.beatsPerChord ?? 4);
+    const bpm = Math.max(20, Math.min(300, Math.round(options.bpm ?? 120)));
+    const defaultBeats = Math.max(0.0625, options.beatsPerChord ?? 2);
     const velocity = Math.max(1, Math.min(127, Math.round(options.velocity ?? 92)));
-    const chordDur = Math.max(1, Math.round(tpqn * beats));
     const events = [];
     const usPerQuarter = Math.round(60_000_000 / bpm);
     events.push(0x00, 0xff, 0x51, 0x03, (usPerQuarter >> 16) & 0xff, (usPerQuarter >> 8) & 0xff, usPerQuarter & 0xff);
-    for (const notes of chordMidiNotes) {
-        if (notes.length === 0)
+    // Carry forward ticks for all-muted (rest) chords so timing stays exact
+    let pendingRestTicks = 0;
+    for (let i = 0; i < chordMidiNotes.length; i++) {
+        const notes = chordMidiNotes[i];
+        const rawBeats = options.chordBeats?.[i];
+        const beats = rawBeats !== undefined && Number.isFinite(rawBeats) && rawBeats > 0
+            ? rawBeats
+            : defaultBeats;
+        const chordDur = Math.max(1, Math.round(tpqn * beats));
+        if (notes.length === 0) {
+            pendingRestTicks += chordDur;
             continue;
-        for (const note of notes) {
-            pushVarLen(events, 0);
-            events.push(0x90, note & 0x7f, velocity);
         }
+        notes.forEach((note, idx) => {
+            pushVarLen(events, idx === 0 ? pendingRestTicks : 0);
+            events.push(0x90, note & 0x7f, velocity);
+        });
+        pendingRestTicks = 0;
         notes.forEach((note, idx) => {
             pushVarLen(events, idx === 0 ? chordDur : 0);
             events.push(0x80, note & 0x7f, 0);
         });
     }
-    // End of Track meta event
-    events.push(0x00, 0xff, 0x2f, 0x00);
+    // End of Track meta event (preserving any trailing rest duration)
+    pushVarLen(events, pendingRestTicks);
+    events.push(0xff, 0x2f, 0x00);
     const header = [
         0x4d, 0x54, 0x68, 0x64, // MThd
         0x00, 0x00, 0x00, 0x06, // header length = 6
@@ -67,6 +78,14 @@ export function encodeStandardMidi(chordMidiNotes, options = {}) {
  */
 export function exportTuningAndMidi(doc, options = {}) {
     const edo = options.edo ?? doc.edo ?? 0;
+    const defaultBeats = options.beatsPerChord ?? 2;
+    const resolvedChordBeats = options.chordBeats ??
+        doc.chords.map((ch) => (ch.duration ? ch.duration.value * 4 : defaultBeats));
+    const midiOpts = {
+        ...options,
+        beatsPerChord: defaultBeats,
+        chordBeats: resolvedChordBeats,
+    };
     if (edo > 0) {
         const stepLines = Array.from({ length: edo }, (_, i) => ` ${(((i + 1) * 1200) / edo).toFixed(6)}`);
         const scl = [
@@ -103,7 +122,7 @@ export function exportTuningAndMidi(doc, options = {}) {
             uniqueCount: edo,
             scl,
             ascl,
-            midi: encodeStandardMidi(chordMidiNotes, options),
+            midi: encodeStandardMidi(chordMidiNotes, midiOpts),
             mappingSummary,
             chordMidiNotes,
         };

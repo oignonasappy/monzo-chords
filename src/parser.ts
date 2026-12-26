@@ -16,6 +16,7 @@ import {
 import { ONE, divRational, formatRational, formatSignedCents } from './rational.js';
 import type {
   ChordBlock,
+  DurationSpec,
   ExpandedNote,
   FullMonzo,
   MonzoDocument,
@@ -108,22 +109,74 @@ interface RawKetRow {
 }
 
 interface RawChordBlock {
-  readonly title: string | null;
+  readonly title: string;
+  readonly duration?: DurationSpec;
   readonly rows: RawKetRow[];
 }
 
 type RawTimelineEntry =
   | { readonly kind: 'chord'; readonly block: RawChordBlock }
-  | { readonly kind: 'tonic-abs'; readonly lineNo: number; readonly raw: string; readonly origin: OriginSpec }
+  | {
+      readonly kind: 'tonic-abs';
+      readonly lineNo: number;
+      readonly raw: string;
+      readonly title: string;
+      readonly origin: OriginSpec;
+    }
   | {
       readonly kind: 'tonic-rel';
       readonly lineNo: number;
       readonly raw: string;
+      readonly title: string;
       readonly mode: 'tonic' | 'prev';
       readonly vec: OddMonzo;
       readonly octStr: string;
       readonly octMod: number;
     };
+
+/**
+ * Parse a whole-note duration ratio for the optional `:N/D` timing extension
+ * (e.g. `1`, `1/2`, `1/4`, `3/8`, `3/4`, `1/3`, `0.5`).
+ */
+export function parseDurationRatio(val: string): DurationSpec | null {
+  const cleaned = val.trim();
+  if (!cleaned) return null;
+
+  const fracMatch = /^(\d+)\s*\/\s*(\d+)$/.exec(cleaned);
+  if (fracMatch) {
+    const numerator = Number.parseInt(fracMatch[1] ?? '1', 10);
+    const denominator = Number.parseInt(fracMatch[2] ?? '2', 10);
+    if (numerator <= 0 || numerator > 64 || denominator <= 0 || denominator > 128) {
+      return null;
+    }
+    const value = numerator / denominator;
+    const label = denominator === 1 ? `${numerator}` : `${numerator}/${denominator}`;
+    return { numerator, denominator, value, label };
+  }
+
+  const num = Number.parseFloat(cleaned);
+  if (!Number.isFinite(num) || num <= 0 || num > 16) {
+    return null;
+  }
+  for (const denom of [1, 2, 3, 4, 6, 8, 12, 16, 32]) {
+    const approxNum = Math.round(num * denom);
+    if (approxNum > 0 && Math.abs(approxNum / denom - num) < 1e-6) {
+      const label = denom === 1 ? `${approxNum}` : `${approxNum}/${denom}`;
+      return {
+        numerator: approxNum,
+        denominator: denom,
+        value: approxNum / denom,
+        label,
+      };
+    }
+  }
+  return {
+    numerator: num,
+    denominator: 1,
+    value: num,
+    label: `${num}`,
+  };
+}
 
 function parseKetBody(
   body: string,
@@ -194,6 +247,7 @@ export function parseMonzoChords(
   let hasExplicitInitialOrigin = false;
   let currentBlock: RawChordBlock | null = null;
   let pendingTitle: string | null = null;
+  let currentDuration: DurationSpec | undefined = undefined;
 
   const flushBlock = (): void => {
     if (currentBlock && currentBlock.rows.length > 0) {
@@ -208,13 +262,15 @@ export function parseMonzoChords(
 
     if (trimmed === '') {
       flushBlock();
+      // Blank line resets any pending title so only an immediately preceding comment becomes a title
+      pendingTitle = null;
       continue;
     }
 
     if (trimmed.startsWith('#')) {
       const text = trimmed.replace(/^#+\s*/, '').trim();
-      if (!currentBlock && text.length > 0) {
-        pendingTitle = text;
+      if (!currentBlock) {
+        pendingTitle = text.length > 0 ? text : null;
       }
       continue;
     }
@@ -222,9 +278,29 @@ export function parseMonzoChords(
     const codePart = (trimmed.split('#')[0] ?? '').trim();
     if (codePart.length === 0) continue;
 
+    // Optional timing extension directive: `:N/D` (sticky grid override)
+    if (codePart.startsWith(':')) {
+      flushBlock();
+      const rest = codePart.slice(1).trim();
+      const parsedDur = parseDurationRatio(rest);
+      if (!parsedDur) {
+        diagnostics.push({
+          lineNo,
+          severity: 'error',
+          message: `長さ指定 "${codePart}" を解釈できません（例: :1, :1/2, :1/4, :3/8）`,
+        });
+      } else {
+        currentDuration = parsedDur;
+      }
+      // Keep pendingTitle if directly adjacent before a chord, or clear if followed by blank line
+      continue;
+    }
+
     // Tonic directive: !...
     if (codePart.startsWith('!')) {
       flushBlock();
+      const tonicTitle = pendingTitle ?? '';
+      pendingTitle = null;
       const rest = codePart.slice(1).trim();
 
       const relMatch = rest.match(/^(\/|>)?\|([^>]*)>([+-]*)$/);
@@ -237,6 +313,7 @@ export function parseMonzoChords(
             kind: 'tonic-rel',
             lineNo,
             raw: codePart,
+            title: tonicTitle,
             mode,
             vec,
             octStr,
@@ -261,6 +338,7 @@ export function parseMonzoChords(
           kind: 'tonic-abs',
           lineNo,
           raw: codePart,
+          title: tonicTitle,
           origin: absOrigin,
         });
       }
@@ -275,18 +353,23 @@ export function parseMonzoChords(
         severity: 'error',
         message: `構文エラー "${codePart}"（例: /|0 1>, |1 -1>, |>, |1>+）`,
       });
+      pendingTitle = null;
       continue;
     }
 
     const prefix = (rowMatch[1] ?? '') as RowPrefix;
     const vec = parseKetBody(rowMatch[2] ?? '', lineNo, diagnostics);
-    if (vec === null) continue;
+    if (vec === null) {
+      pendingTitle = null;
+      continue;
+    }
     const octStr = rowMatch[3] ?? '';
     const octMod = parseOctaveMod(octStr);
 
     if (!currentBlock) {
       currentBlock = {
-        title: pendingTitle,
+        title: pendingTitle ?? '',
+        ...(currentDuration ? { duration: currentDuration } : {}),
         rows: [],
       };
       pendingTitle = null;
@@ -328,6 +411,7 @@ export function parseMonzoChords(
         kind: 'tonic-event',
         lineNo: entry.lineNo,
         raw: entry.raw,
+        title: entry.title,
         mode: 'absolute',
         description: `絶対主音を再設定 → ${entry.origin.label}`,
         hz: currentBaseHz,
@@ -359,6 +443,7 @@ export function parseMonzoChords(
         kind: 'tonic-event',
         lineNo: entry.lineNo,
         raw: entry.raw,
+        title: entry.title,
         mode: entry.mode,
         description: `主音再設定（${srcLabel}）→ 初期基準比 ${formatRational(tonicFrac)} (${formatSignedCents(tonicLog2 * 1200)}, ${tonicHz.toFixed(2)} Hz)`,
         hz: tonicHz,
@@ -371,7 +456,8 @@ export function parseMonzoChords(
     // Chord block expansion
     const block = entry.block;
     const chordIdx = chords.length;
-    const title = block.title ?? `Chord ${chordIdx + 1}`;
+    const title = block.title;
+    const diagLabel = title || `#${chordIdx + 1}`;
     const anchorIndices: number[] = [];
     block.rows.forEach((r, idx) => {
       if (r.isAnchor) anchorIndices.push(idx);
@@ -383,14 +469,14 @@ export function parseMonzoChords(
       diagnostics.push({
         lineNo: block.rows[0]?.lineNo ?? 0,
         severity: 'warning',
-        message: `${title}: アンカー行（/ や >）が未指定のため最下行を仮アンカーとして処理しました`,
+        message: `${diagLabel}: アンカー行（/ や >）が未指定のため最下行を仮アンカーとして処理しました`,
       });
     } else {
       if (anchorIndices.length > 1) {
         diagnostics.push({
           lineNo: block.rows[anchorIndices[1]!]?.lineNo ?? 0,
           severity: 'warning',
-          message: `${title}: 1ブロック内に複数のアンカー行があります（最初のアンカーを使用）`,
+          message: `${diagLabel}: 1ブロック内に複数のアンカー行があります（最初のアンカーを使用）`,
         });
       }
       anchorIdx = anchorIndices[0]!;
@@ -518,6 +604,7 @@ export function parseMonzoChords(
       kind: 'chord',
       index: chordIdx,
       title,
+      ...(block.duration ? { duration: block.duration } : {}),
       anchorIdx,
       maxDim,
       rows: expanded,

@@ -12,12 +12,26 @@ function formatPrefixLatex(prefix) {
     return prefix;
 }
 function formatTonicArrowLatex(raw) {
-    const safe = raw
-        .trim()
+    const trimmed = raw.trim();
+    const relMatch = /^!(\/|>)?\|([^>]*)>([+-]*)$/.exec(trimmed);
+    if (relMatch) {
+        const dir = relMatch[1] ?? '';
+        const body = (relMatch[2] ?? '').trim();
+        const oct = relMatch[3] ?? '';
+        const entries = body
+            ? body
+                .split(/\s+/)
+                .map((tok) => (/^-\d+$/.test(tok) ? `{-}${tok.slice(1)}` : tok))
+                .join('\\ ')
+            : '';
+        return `\\xrightarrow{\\,!${dir}\\mid ${entries}\\rangle${oct}\\,}`;
+    }
+    const safe = trimmed
         .replace(/~/g, '\\sim ')
         .replace(/\|/g, '\\mid ')
         .replace(/>/g, '\\rangle ')
-        .replace(/#/g, '\\#');
+        .replace(/#/g, '\\#')
+        .replace(/\s+/g, '\\ ');
     return `\\xrightarrow{\\,${safe}\\,}`;
 }
 function formatMonzoEntryLatex(n) {

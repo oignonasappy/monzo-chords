@@ -79,10 +79,21 @@ export interface ChordMetrics {
   readonly oddLimit: bigint;
 }
 
+export interface DurationSpec {
+  readonly numerator: number;
+  readonly denominator: number;
+  /** Fraction of a whole note (4 quarter-note beats), e.g. 1/2 = 0.5, 1/4 = 0.25. */
+  readonly value: number;
+  readonly label: string;
+}
+
 export interface ChordBlock {
   readonly kind: 'chord';
   readonly index: number;
+  /** Title from the immediately preceding `#` comment line, or `""` if none. */
   readonly title: string;
+  /** Optional sticky duration override from a `:N/D` extension directive (whole-note fraction). */
+  readonly duration?: DurationSpec;
   readonly anchorIdx: number;
   readonly maxDim: number;
   /** Rows in visual text order (top = highest, bottom = lowest). */
@@ -101,6 +112,8 @@ export interface TonicEvent {
   readonly kind: 'tonic-event';
   readonly lineNo: number;
   readonly raw: string;
+  /** Title from the immediately preceding `#` comment line, or `""` if none. */
+  readonly title: string;
   readonly mode: 'absolute' | 'tonic' | 'prev';
   readonly description: string;
   readonly hz: number;
@@ -138,10 +151,12 @@ export interface KatexOptions {
 export interface ExportOptions {
   /** 0 or omitted = Exact JI dynamic scale; > 0 = N-EDO Patent Val quantization. */
   readonly edo?: number;
-  /** Tempo for generated Standard MIDI File (default: 84). */
+  /** Tempo for generated Standard MIDI File (default: 120). */
   readonly bpm?: number;
-  /** Quarter notes per chord in SMF (default: 4 = whole note). */
+  /** Default quarter notes per chord in SMF when chord has no `:N/D` duration (default: 2 = 1/2 note). */
   readonly beatsPerChord?: number;
+  /** Optional per-chord quarter-note durations overriding `beatsPerChord`. */
+  readonly chordBeats?: readonly number[];
   /** MIDI velocity 1..127 (default: 92). */
   readonly velocity?: number;
 }

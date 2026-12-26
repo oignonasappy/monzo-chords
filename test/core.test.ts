@@ -208,14 +208,14 @@ test('prime hue uses octave-equivalent 2π * log2(p) (360° * log2(p))', () => {
   assert.ok(Math.abs(h5 - 115.894) < 0.01);
 });
 
-test('KaTeX full monzo stack aligns | with \\phantom + \\mathllap and avoids math-in-\\text errors', () => {
+test('KaTeX full monzo stack aligns | with \\phantom + \\mathllap and preserves spaces in tonic arrows', () => {
   const src = `!C4
 
 |0 0 0 1>
 ~/|0 1>
 @|>
 
-!/|1>
+!/|-2 0 0 1>
 
 |1>
 /|>`;
@@ -225,11 +225,74 @@ test('KaTeX full monzo stack aligns | with \\phantom + \\mathllap and avoids mat
   assert.ok(stack.includes('\\begin{array}{l}'));
   assert.ok(stack.includes('\\phantom{\\sim\\!/}\\mathllap{\\sim\\!/}|{-}2\\ 0\\ 1\\rangle'));
   assert.ok(stack.includes('\\phantom{\\sim\\!/}\\mathllap{@}|0\\rangle'));
-  assert.ok(stack.includes('\\xrightarrow{\\,!/\\mid 1\\rangle \\,}'));
+  assert.ok(stack.includes('\\xrightarrow{\\,!/\\mid {-}2\\ 0\\ 0\\ 1\\rangle\\,}'));
   assert.ok(!stack.includes('\\text{\\sim'));
   assert.ok(!stack.includes('\\text{!/\\mid'));
 
   const mat = renderKatexMatrix(doc);
   assert.ok(!mat.includes('\\text{\\sim'));
   assert.ok(!mat.includes('\\text{!/\\mid'));
+});
+
+test('only immediately preceding # comment becomes title; empty title when absent; tonic-event carries title', () => {
+  const src = `# File header note (separated by blank line — must NOT become title)
+
+|1>
+/|>
+
+# Named chord
+|0 1>
+/|>
+
+# Modulate to 3/2
+!/|1>
+
+|1>
+/|>`;
+
+  const doc = parseMonzoChords(src);
+  assert.equal(doc.diagnostics.length, 0);
+  assert.equal(doc.chords[0]!.title, '');
+  assert.equal(doc.chords[1]!.title, 'Named chord');
+  assert.equal(doc.chords[2]!.title, '');
+
+  const tonicEv = doc.items.find((it) => it.kind === 'tonic-event');
+  assert.ok(tonicEv && tonicEv.kind === 'tonic-event');
+  assert.equal(tonicEv.title, 'Modulate to 3/2');
+});
+
+test('sticky :N/D duration extension overrides chord duration and preserves muted rest timing in MIDI', () => {
+  const src = `!C4
+
+|1>
+/|>
+
+:1/4
+# Quick chord
+|0 1>
+/|>
+
+# All-muted rest
+~/|>
+
+:3/4
+# Long resolution
+|1>
+/|>`;
+
+  const doc = parseMonzoChords(src);
+  assert.equal(doc.diagnostics.length, 0);
+  assert.equal(doc.chords.length, 4);
+  assert.equal(doc.chords[0]!.duration, undefined);
+  assert.equal(doc.chords[1]!.duration?.label, '1/4');
+  assert.equal(doc.chords[1]!.title, 'Quick chord');
+  assert.equal(doc.chords[2]!.duration?.label, '1/4');
+  assert.equal(doc.chords[2]!.soundingAsc.length, 0);
+  assert.equal(doc.chords[3]!.duration?.label, '3/4');
+
+  const exp = exportTuningAndMidi(doc, { edo: 0, bpm: 120, beatsPerChord: 2 });
+  assert.equal(String.fromCharCode(...exp.midi.slice(0, 4)), 'MThd');
+  // Rest chord has 0 notes in chordMidiNotes, while subsequent chord still encodes cleanly
+  assert.equal(exp.chordMidiNotes[2]!.length, 0);
+  assert.equal(exp.chordMidiNotes[3]!.length, 2);
 });
