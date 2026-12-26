@@ -223,9 +223,13 @@ test('KaTeX full monzo stack aligns | with \\phantom + \\mathllap and preserves 
   const doc = parseMonzoChords(src);
   const stack = renderKatexFullMonzoStack(doc);
   assert.ok(stack.includes('\\begin{array}{l}'));
-  assert.ok(stack.includes('\\phantom{\\sim\\!/}\\mathllap{\\sim\\!/}|{-}2\\ 0\\ 1\\rangle'));
-  assert.ok(stack.includes('\\phantom{\\sim\\!/}\\mathllap{@}|0\\rangle'));
+  // Chord #1 reaches 11-limit (odd dim 4), so every row in Chord #1 is zero-padded to prime 11
+  assert.ok(stack.includes('\\phantom{\\sim\\!/}|{-}5\\ 0\\ 1\\ 0\\ 1\\rangle'));
+  assert.ok(stack.includes('\\phantom{\\sim\\!/}\\mathllap{\\sim\\!/}|{-}2\\ 0\\ 1\\ 0\\ 0\\rangle'));
+  assert.ok(stack.includes('\\phantom{\\sim\\!/}\\mathllap{@}|0\\ 0\\ 0\\ 0\\ 0\\rangle'));
   assert.ok(stack.includes('\\xrightarrow{\\,!/\\mid {-}2\\ 0\\ 0\\ 1\\rangle\\,}'));
+  // Chord #2 reaches 3-limit (odd dim 1), so /|> pads to |0 0>
+  assert.ok(stack.includes('\\phantom{/}\\mathllap{/}|0\\ 0\\rangle'));
   assert.ok(!stack.includes('\\text{\\sim'));
   assert.ok(!stack.includes('\\text{!/\\mid'));
 

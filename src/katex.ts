@@ -63,9 +63,16 @@ export function renderKatexFullMonzoStack(
     }
 
     let widestRaw = '';
+    let maxOddDim = 0;
     for (const r of item.rows) {
       if (prefixVisualWeight(r.prefix) > prefixVisualWeight(widestRaw)) {
         widestRaw = r.prefix;
+      }
+      for (let i = r.tonic.odd.length - 1; i >= 0; i--) {
+        if ((r.tonic.odd[i] ?? 0) !== 0) {
+          if (i + 1 > maxOddDim) maxOddDim = i + 1;
+          break;
+        }
       }
     }
     const widestLatex = formatPrefixLatex(widestRaw);
@@ -73,11 +80,8 @@ export function renderKatexFullMonzoStack(
 
     const lines = item.rows.map((r, idx) => {
       const pfx = formatPrefixLatex(r.prefix);
-      const odd = [...r.tonic.odd];
-      while (odd.length > 0 && odd[odd.length - 1] === 0) {
-        odd.pop();
-      }
-      const vecEntries = [r.tonic.e2, ...odd].map(formatMonzoEntryLatex);
+      const oddPadded = Array.from({ length: maxOddDim }, (_, c) => r.tonic.odd[c] ?? 0);
+      const vecEntries = [r.tonic.e2, ...oddPadded].map(formatMonzoEntryLatex);
       const ket = `|${vecEntries.join('\\ ')}\\rangle`;
       const lead = pfx ? `${pad}\\mathllap{${pfx}}` : pad;
       const topRule = idx === item.anchorIdx ? '\\hline\n' : '';
