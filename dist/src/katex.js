@@ -13,7 +13,7 @@ function formatPrefixLatex(prefix) {
 }
 function formatTonicArrowLatex(raw) {
     const trimmed = raw.trim();
-    const relMatch = /^!(\/|>)?\|([^>]*)>([+-]*)$/.exec(trimmed);
+    const relMatch = /^!(\/|>|@)?\|([^>]*)>([+-]*)$/.exec(trimmed);
     if (relMatch) {
         const dir = relMatch[1] ?? '';
         const body = (relMatch[2] ?? '').trim();
@@ -34,8 +34,11 @@ function formatTonicArrowLatex(raw) {
         .replace(/\s+/g, '\\ ');
     return `\\xrightarrow{\\,${safe}\\,}`;
 }
-function formatMonzoEntryLatex(n) {
-    return n < 0 ? `{-}${Math.abs(n)}` : `${n}`;
+function formatAlignedMonzoEntryLatex(n, hasNegInCol, maxDigitsInCol) {
+    const signPart = n < 0 ? '{-}' : hasNegInCol ? '\\phantom{{-}}' : '';
+    const absStr = `${Math.abs(n)}`;
+    const digitPad = '\\phantom{0}'.repeat(Math.max(0, maxDigitsInCol - absStr.length));
+    return `${signPart}${digitPad}${absStr}`;
 }
 function prefixVisualWeight(p) {
     if (p === '~/' || p === '~>')
@@ -75,10 +78,27 @@ export function renderKatexFullMonzoStack(doc, options = {}) {
         }
         const widestLatex = formatPrefixLatex(widestRaw);
         const pad = widestLatex ? `\\phantom{${widestLatex}}` : '';
+        const totalCols = 1 + maxOddDim;
+        const colHasNeg = Array.from({ length: totalCols }, () => false);
+        const colMaxDigits = Array.from({ length: totalCols }, () => 1);
+        const rowVectors = item.rows.map((r) => [
+            r.tonic.e2,
+            ...Array.from({ length: maxOddDim }, (_, c) => r.tonic.odd[c] ?? 0),
+        ]);
+        for (const vec of rowVectors) {
+            for (let c = 0; c < totalCols; c++) {
+                const v = vec[c] ?? 0;
+                if (v < 0)
+                    colHasNeg[c] = true;
+                const digits = `${Math.abs(v)}`.length;
+                if (digits > colMaxDigits[c])
+                    colMaxDigits[c] = digits;
+            }
+        }
         const lines = item.rows.map((r, idx) => {
             const pfx = formatPrefixLatex(r.prefix);
-            const oddPadded = Array.from({ length: maxOddDim }, (_, c) => r.tonic.odd[c] ?? 0);
-            const vecEntries = [r.tonic.e2, ...oddPadded].map(formatMonzoEntryLatex);
+            const vec = rowVectors[idx];
+            const vecEntries = vec.map((v, c) => formatAlignedMonzoEntryLatex(v, colHasNeg[c], colMaxDigits[c]));
             const ket = `|${vecEntries.join('\\ ')}\\rangle`;
             const lead = pfx ? `${pad}\\mathllap{${pfx}}` : pad;
             const topRule = idx === item.anchorIdx ? '\\hline\n' : '';

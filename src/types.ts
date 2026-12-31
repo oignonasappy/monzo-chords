@@ -114,7 +114,7 @@ export interface TonicEvent {
   readonly raw: string;
   /** Title from the immediately preceding `#` comment line, or `""` if none. */
   readonly title: string;
-  readonly mode: 'absolute' | 'tonic' | 'prev';
+  readonly mode: 'absolute' | 'origin' | 'tonic' | 'prev';
   readonly description: string;
   readonly hz: number;
   readonly globalFrac: Rational;

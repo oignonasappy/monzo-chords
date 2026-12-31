@@ -216,9 +216,9 @@ export function parseMonzoChords(source, options = {}) {
             const tonicTitle = pendingTitle ?? '';
             pendingTitle = null;
             const rest = codePart.slice(1).trim();
-            const relMatch = rest.match(/^(\/|>)?\|([^>]*)>([+-]*)$/);
+            const relMatch = rest.match(/^(\/|>|@)?\|([^>]*)>([+-]*)$/);
             if (relMatch) {
-                const mode = relMatch[1] === '>' ? 'prev' : 'tonic';
+                const mode = relMatch[1] === '@' ? 'origin' : relMatch[1] === '>' ? 'prev' : 'tonic';
                 const vec = parseKetBody(relMatch[2] ?? '', lineNo, diagnostics);
                 if (vec !== null) {
                     const octStr = relMatch[3] ?? '';
@@ -240,7 +240,7 @@ export function parseMonzoChords(source, options = {}) {
                 diagnostics.push({
                     lineNo,
                     severity: 'error',
-                    message: `主音指定 "${codePart}" を解釈できません（例: !C4, !261.626, !/|1>, !>|>）`,
+                    message: `主音指定 "${codePart}" を解釈できません（例: !C4, !261.626, !@|>, !/|1>, !>|>）`,
                 });
             }
             else if (rawTimeline.length === 0 && !hasExplicitInitialOrigin) {
@@ -330,7 +330,11 @@ export function parseMonzoChords(source, options = {}) {
             const oddP = monzoOddProduct(entry.vec);
             const log2P = monzoLog2Odd(entry.vec);
             const deltaE2 = normalizeOctaveE2(oddP, log2P) + entry.octMod;
-            if (entry.mode === 'prev') {
+            if (entry.mode === 'origin') {
+                tonicOdd = entry.vec;
+                tonicE2 = deltaE2;
+            }
+            else if (entry.mode === 'prev') {
                 tonicOdd = addMonzo(prevAnchorOdd, entry.vec);
                 tonicE2 = prevAnchorE2 + deltaE2;
             }
@@ -342,7 +346,11 @@ export function parseMonzoChords(source, options = {}) {
             const tonicFrac = fullMonzoToRational(tonicMonzo);
             const tonicLog2 = fullMonzoToLog2(tonicMonzo);
             const tonicHz = currentBaseHz * 2 ** tonicLog2;
-            const srcLabel = entry.mode === 'prev' ? '直前ローカル原点基準' : '現主音基準';
+            const srcLabel = entry.mode === 'origin'
+                ? '絶対原点基準'
+                : entry.mode === 'prev'
+                    ? '直前ローカル原点基準'
+                    : '現主音基準';
             items.push({
                 kind: 'tonic-event',
                 lineNo: entry.lineNo,

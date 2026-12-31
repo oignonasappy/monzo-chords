@@ -115,6 +115,39 @@ test('tonic reset / modulation preserves exact BigInt ratios', () => {
   assert.equal(formatRational(doc.chords[3]!.anchorGlobalFrac), '11/6');
 });
 
+test('!@|m> sets tonic directly relative to absolute origin (e.g. !@|> returns to 1/1)', () => {
+  const src = `!C4
+
+|1>
+/|>
+
+!/|1>
+
+|1>
+/|>
+
+!@|0 1>
+
+|1>
+/|>
+
+!@|>
+
+|1>
+/|>`;
+
+  const doc = parseMonzoChords(src);
+  assert.equal(doc.diagnostics.length, 0);
+  assert.equal(doc.chords.length, 4);
+  assert.equal(formatRational(doc.chords[1]!.anchorGlobalFrac), '3/2');
+  // !@|0 1> jumps directly to 5/4 relative to initial C4 (not 3/2 * 5/4)
+  assert.equal(formatRational(doc.chords[2]!.anchorTonicFrac), '1/1');
+  assert.equal(formatRational(doc.chords[2]!.anchorGlobalFrac), '5/4');
+  // !@|> returns directly to initial 1/1 (C4)
+  assert.equal(formatRational(doc.chords[3]!.anchorTonicFrac), '1/1');
+  assert.equal(formatRational(doc.chords[3]!.anchorGlobalFrac), '1/1');
+});
+
 test('virtual anchor (~>) and fixed pedal (@) work cleanly', () => {
   const src = `!C4
 
@@ -223,13 +256,13 @@ test('KaTeX full monzo stack aligns | with \\phantom + \\mathllap and preserves 
   const doc = parseMonzoChords(src);
   const stack = renderKatexFullMonzoStack(doc);
   assert.ok(stack.includes('\\begin{array}{l}'));
-  // Chord #1 reaches 11-limit (odd dim 4), so every row in Chord #1 is zero-padded to prime 11
+  // Chord #1 reaches 11-limit (odd dim 4) and has negative e2, so non-negative e2 gets \phantom{{-}}
   assert.ok(stack.includes('\\phantom{\\sim\\!/}|{-}5\\ 0\\ 1\\ 0\\ 1\\rangle'));
   assert.ok(stack.includes('\\phantom{\\sim\\!/}\\mathllap{\\sim\\!/}|{-}2\\ 0\\ 1\\ 0\\ 0\\rangle'));
-  assert.ok(stack.includes('\\phantom{\\sim\\!/}\\mathllap{@}|0\\ 0\\ 0\\ 0\\ 0\\rangle'));
+  assert.ok(stack.includes('\\phantom{\\sim\\!/}\\mathllap{@}|\\phantom{{-}}0\\ 0\\ 0\\ 0\\ 0\\rangle'));
   assert.ok(stack.includes('\\xrightarrow{\\,!/\\mid {-}2\\ 0\\ 0\\ 1\\rangle\\,}'));
-  // Chord #2 reaches 3-limit (odd dim 1), so /|> pads to |0 0>
-  assert.ok(stack.includes('\\phantom{/}\\mathllap{/}|0\\ 0\\rangle'));
+  // Chord #2 has e2 in {-1, 0}, so /|> gets \phantom{{-}}0 and 0
+  assert.ok(stack.includes('\\phantom{/}\\mathllap{/}|\\phantom{{-}}0\\ 0\\rangle'));
   assert.ok(!stack.includes('\\text{\\sim'));
   assert.ok(!stack.includes('\\text{!/\\mid'));
 
